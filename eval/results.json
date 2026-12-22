@@ -1,0 +1,49 @@
+{
+  "metadata": {
+    "seed": 2026,
+    "num_cases": 100,
+    "git_commit": "eb32f7e",
+    "python_version": "3.12.10",
+    "os": "Windows 11",
+    "machine": "AMD64"
+  },
+  "metrics": {
+    "rule_precision": 1.0,
+    "rule_recall": 0.945,
+    "rule_f1": 0.9717,
+    "clean_case_fpr": 0.0,
+    "deduction_mae_inr": 104.0,
+    "mean_latency_ms": 0.053,
+    "tp": 206,
+    "fp": 0,
+    "fn": 12,
+    "clean_cases": 11
+  },
+  "known_failure_examples": [
+    {
+      "case": "eval_6",
+      "missed_rules": "IRDAI_NON_PAYABLE_LIST_I",
+      "reason": "paraphrased non-payable outside keyword dictionary"
+    },
+    {
+      "case": "eval_15",
+      "missed_rules": "IRDAI_NON_PAYABLE_LIST_I",
+      "reason": "paraphrased non-payable outside keyword dictionary"
+    },
+    {
+      "case": "eval_18",
+      "missed_rules": "IRDAI_NON_PAYABLE_LIST_I",
+      "reason": "paraphrased non-payable outside keyword dictionary"
+    },
+    {
+      "case": "eval_24",
+      "missed_rules": "IRDAI_NON_PAYABLE_LIST_I",
+      "reason": "paraphrased non-payable outside keyword dictionary"
+    },
+    {
+      "case": "eval_26",
+      "missed_rules": "IRDAI_NON_PAYABLE_LIST_I",
+      "reason": "paraphrased non-payable outside keyword dictionary"
+    }
+  ]
+}
