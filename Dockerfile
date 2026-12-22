@@ -1,11 +1,11 @@
-FROM python:3.12.10-slim AS builder
+FROM python:3.15.2-slim AS builder
 WORKDIR /build
 COPY pyproject.toml requirements.lock ./
 COPY src ./src
 RUN pip install --no-cache-dir --prefix=/install -r requirements.lock && \
     pip install --no-cache-dir --no-deps --prefix=/install .
 
-FROM python:3.12.10-slim AS runtime
+FROM python:3.15.2-slim AS runtime
 RUN groupadd --system claimshield && useradd --system --gid claimshield --create-home claimshield
 WORKDIR /app
 COPY --from=builder /install /usr/local
