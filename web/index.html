@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClaimShield — Indian Hospital Pre-Submission TPA Auditor</title>
+  <style>
+    :root {
+      --bg:#0b1017; --card:#121a25; --line:#233044; --text:#eef3f9;
+      --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px; background:var(--bg); color:var(--text);
+           font-family:Inter,system-ui,-apple-system,sans-serif; line-height:1.45; }
+    .wrap { max-width:1040px; margin:0 auto; }
+    h1 { margin:0 0 6px; font-size:1.6rem; letter-spacing:-0.02em; }
+    .sub { color:var(--muted); margin:0 0 20px; font-size:0.93rem; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+    h2 { margin:0 0 12px; font-size:1rem; color:var(--accent); }
+    label { display:flex; justify-content:space-between; font-size:0.84rem; color:var(--muted); margin:9px 0 4px; }
+    label strong { color:var(--text); }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    select, button { background:#0e1520; color:var(--text); border:1px solid var(--line);
+                     border-radius:8px; padding:8px 10px; font-size:0.86rem; }
+    button { background:var(--accent); color:#04131f; font-weight:700; cursor:pointer; border:none; margin-top:12px; }
+    .pill { display:inline-flex; gap:6px; align-items:center; padding:6px 10px; border:1px solid var(--line);
+            border-radius:8px; font-size:0.8rem; margin:4px 4px 0 0; background:#0e1520; cursor:pointer; }
+    .kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:10px; }
+    .kpi { background:#0e1520; border:1px solid var(--line); border-radius:8px; padding:10px; }
+    .kpi .k { font-size:0.7rem; color:var(--muted); text-transform:uppercase; }
+    .kpi .v { font-size:1.1rem; font-weight:700; margin-top:3px; }
+    .flag { font-size:0.8rem; background:#0e1520; border-left:3px solid var(--bad);
+            padding:7px 10px; border-radius:6px; margin-top:6px; }
+    .flag.medium { border-color:var(--warn); }
+    .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+    footer { color:var(--muted); font-size:0.78rem; margin-top:18px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ClaimShield — Pre-Submission TPA & IRDAI Claim Auditor</h1>
+  <p class="sub">Built for Tier-2/3 Indian nursing homes: catch non-payables, duplicate charges, PPN overages, and room-rent proportionate deductions (with fixed-MRP implant protection) <em>before</em> uploading to a TPA/NHCX portal.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. Synthetic Claim Builder</h2>
+      <label>PPN Package
+        <select id="pkg">
+          <option value="PPN-TKR-UNI">TKR Unilateral (₹1,95,000)</option>
+          <option value="PPN-CABG">CABG (₹2,85,000)</option>
+          <option value="PPN-LAP-CHOL">Lap Chole (₹62,000)</option>
+          <option value="PPN-ANGIOPLASTY">Angioplasty excl. stent (₹1,35,000)</option>
+        </select>
+      </label>
+      <label>Room-Rent Cap / Day <strong id="capOut">₹5,000</strong></label>
+      <input id="cap" type="range" min="3000" max="15000" step="500" value="5000" />
+      <label>Actual Room / Day <strong id="actOut">₹8,000</strong></label>
+      <input id="act" type="range" min="3000" max="15000" step="500" value="8000" />
+      <div>
+        <label class="pill"><input type="checkbox" id="dup" checked /> Duplicate Lab Panel (₹2,400)</label>
+        <label class="pill"><input type="checkbox" id="np" checked /> Toiletries + Reg Fee (₹2,450)</label>
+        <label class="pill"><input type="checkbox" id="unb" /> Unbundled Surgeon Asst (₹14,000)</label>
+        <label class="pill"><input type="checkbox" id="mrpFlag" checked /> Wrongful Implant Prop. Cut</label>
+        <label class="pill"><input type="checkbox" id="noInv" /> Missing Implant Invoice</label>
+        <label class="pill"><input type="checkbox" id="noDs" /> Missing Discharge Summary</label>
+      </div>
+      <button id="runBtn" type="button">Run Audit (Live API / Local Fallback)</button>
+    </section>
+
+    <section class="card">
+      <h2>2. Audit Verdict & Savings</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Readiness Score</div><div class="v" id="kScore">—</div></div>
+        <div class="kpi"><div class="k">Room Prop. Ratio</div><div class="v" id="kRatio">—</div></div>
+        <div class="kpi"><div class="k">Predicted Deduction</div><div class="v bad" id="kDed">—</div></div>
+        <div class="kpi"><div class="k">Recoverable / Protected</div><div class="v ok" id="kRec">—</div></div>
+      </div>
+      <div id="flags"></div>
+    </section>
+  </div>
+  <footer>Synthetic demo data only — no real patient PHI. Not legal advice or NHCX-certified software. Run <code>uvicorn claimshield.api:app</code> for live FastAPI + FHIR-R4 export (<code>/docs</code>).</footer>
+</div>
+
+<script>
+const CEIL = { "PPN-TKR-UNI":195000, "PPN-CABG":285000, "PPN-LAP-CHOL":62000, "PPN-ANGIOPLASTY":135000 };
+const INR = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
+
+function payload() {
+  const pkg = document.getElementById("pkg").value;
+  const act = +document.getElementById("act").value;
+  const cap = +document.getElementById("cap").value;
+  const items = [
+    { line_id:"L1", description:`${pkg} package`, category:"package", amount_inr:CEIL[pkg], service_date:"2026-12-18" },
+    { line_id:"L2", description:"Private Room Rent", category:"room", amount_inr:act, service_date:"2026-12-18" },
+    { line_id:"L3", description:"Fixed-MRP Knee Implant", category:"implant", amount_inr:68000,
+      service_date:"2026-12-18", is_mrp_implant:true,
+      has_implant_invoice:!document.getElementById("noInv").checked,
+      tpa_flagged_prop_deduction:document.getElementById("mrpFlag").checked },
+  ];
+  if (document.getElementById("dup").checked) {
+    items.push({ line_id:"L4", description:"CBC Panel", category:"diagnostics", amount_inr:2400, service_date:"2026-12-19" });
+    items.push({ line_id:"L5", description:"CBC Panel", category:"diagnostics", amount_inr:2400, service_date:"2026-12-19" });
+  }
+  if (document.getElementById("np").checked) {
+    items.push({ line_id:"L6", description:"Patient toiletries kit", category:"admin", amount_inr:950, service_date:"2026-12-18" });
+    items.push({ line_id:"L7", description:"Admission registration fee", category:"admin", amount_inr:1500, service_date:"2026-12-18" });
+  }
+  if (document.getElementById("unb").checked) {
+    items.push({ line_id:"L8", description:"Surgeon Assistant Fee", category:"surgeon", amount_inr:14000, is_bundled_component:true });
+  }
+  return {
+    hospital_name:"Demo Nursing Home", procedure_package_code:pkg, actual_room_rate_per_day_inr:act,
+    policy:{ insurer_name:"Demo Insurer", sum_insured_inr:500000, room_rent_cap_per_day_inr:cap },
+    documents:{ discharge_summary_present:!document.getElementById("noDs").checked,
+                implant_invoices_attached:!document.getElementById("noInv").checked },
+    line_items:items,
+  };
+}
+
+function render(res) {
+  const s = document.getElementById("kScore");
+  s.textContent = `${res.readiness_score} / 100 (${res.risk_band.toUpperCase()})`;
+  s.className = "v " + (res.risk_band === "green" ? "ok" : res.risk_band === "amber" ? "warn" : "bad");
+  document.getElementById("kRatio").textContent = (res.room_rent_prop_ratio * 100).toFixed(1) + "%";
+  document.getElementById("kDed").textContent = INR(res.predicted_tpa_deduction_inr);
+  document.getElementById("kRec").textContent = INR(res.recoverable_via_action_inr);
+  document.getElementById("flags").innerHTML = res.findings.length
+    ? res.findings.map(f => `<div class="flag ${f.severity}"><strong>${f.rule_code}</strong> (${f.clause_ref}): ${f.message}</div>`).join("")
+    : `<div class="flag" style="border-color:var(--ok)"><strong>CLEAN</strong>: Ready for submission.</div>`;
+}
+
+function localFallback(p) {
+  const cap = p.policy.room_rent_cap_per_day_inr;
+  const ratio = p.actual_room_rate_per_day_inr > cap ? cap / p.actual_room_rate_per_day_inr : 1;
+  const findings = [];
+  if (ratio < 1) findings.push({ rule_code:"ROOM_RENT_CAP_EXCESS", severity:"medium", clause_ref:"Room Cap", message:`Direct excess ${INR(p.actual_room_rate_per_day_inr*(1-ratio))}` });
+  if (document.getElementById("dup").checked) findings.push({ rule_code:"DUPLICATE_CHARGE", severity:"high", clause_ref:"Billing Integrity", message:"Duplicate CBC Panel ₹2,400." });
+  if (document.getElementById("np").checked) findings.push({ rule_code:"IRDAI_NON_PAYABLE_LIST_I", severity:"medium", clause_ref:"IRDAI List-I", message:"Toiletries + registration fee ₹2,450." });
+  if (document.getElementById("unb").checked) findings.push({ rule_code:"UNBUNDLED_PACKAGE_ITEM", severity:"high", clause_ref:"PPN Bundle", message:"Surgeon assistant billed outside package ₹14,000." });
+  if (ratio < 1 && document.getElementById("mrpFlag").checked) findings.push({ rule_code:"IMPLANT_MRP_DEDUCTION_ILLEGAL", severity:"high", clause_ref:"IRDAI MRP Exempt", message:`Protected ${INR(68000*(1-ratio))}` });
+  if (document.getElementById("noInv").checked) findings.push({ rule_code:"MISSING_IMPLANT_INVOICE", severity:"high", clause_ref:"TPA Mandate", message:"Missing implant invoice ₹68,000." });
+  if (document.getElementById("noDs").checked) findings.push({ rule_code:"SLA_RISK_INCOMPLETE_DOCS", severity:"medium", clause_ref:"IRDAI 3-hr SLA", message:"Missing discharge summary." });
+  const ded = (ratio < 1 ? p.actual_room_rate_per_day_inr*(1-ratio) : 0) + (document.getElementById("dup").checked?2400:0) + (document.getElementById("np").checked?2450:0) + (document.getElementById("unb").checked?14000:0) + (document.getElementById("noInv").checked?68000:0);
+  const rec = (document.getElementById("dup").checked?2400:0) + (ratio < 1 && document.getElementById("mrpFlag").checked ? 68000*(1-ratio) : 0) + (document.getElementById("noInv").checked?68000:0);
+  const score = Math.max(0, 100 - Math.min(80, Math.round((ded / 270000) * 220)));
+  render({ readiness_score:score, risk_band:score>=85?"green":score>=60?"amber":"red", room_rent_prop_ratio:ratio, predicted_tpa_deduction_inr:ded, recoverable_via_action_inr:rec, findings });
+}
+
+async function run() {
+  document.getElementById("capOut").textContent = INR(+document.getElementById("cap").value);
+  document.getElementById("actOut").textContent = INR(+document.getElementById("act").value);
+  const p = payload();
+  try {
+    const r = await fetch("/audits/preview", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(p) });
+    if (!r.ok) throw new Error("fallback");
+    render(await r.json());
+  } catch { localFallback(p); }
+}
+
+document.getElementById("runBtn").addEventListener("click", run);
+document.querySelectorAll("input,select").forEach(el => el.addEventListener("input", run));
+run();
+</script>
+</body>
+</html>
