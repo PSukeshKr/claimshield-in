@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" pip-audit
+      - name: Lint and format check
+        run: |
+          ruff check src tests eval
+          ruff format --check src tests eval
+      - name: Strict type check
+        run: mypy src
+      - name: Unit and integration tests (coverage >= 90%)
+        run: pytest
+      - name: Reproducible 100-case evaluation benchmark
+        run: python eval/run_eval.py
+      - name: Dependency audit (non-blocking)
+        continue-on-error: true
+        run: pip-audit
